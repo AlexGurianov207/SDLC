@@ -1,0 +1,54 @@
+@startuml
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+
+title Диаграмма вариантов использования (Use Case Diagram) — GitSpectre
+
+actor "Пользователь" as User
+note bottom of User
+  Тимлид, CTO или разработчик команды.
+  Настраивает источник, анализирует риски
+  и экспортирует отчёты без доступа к коду.
+end note
+
+actor "Локальный Git" as LocalGit
+note bottom of LocalGit
+  Локальное хранилище объектов .git на диске,
+  предоставляющее заголовки и статистику коммитов.
+end note
+
+actor "Cloud REST API" as CloudAPI
+note bottom of CloudAPI
+  Удалённый веб-сервис GitHub / GitLab,
+  предоставляющий метаданные по HTTPS (PAT).
+end note
+
+rectangle "Система анализа метаданных GitSpectre" {
+    usecase "UC-01: Выбрать источник" as UC1
+    usecase "UC-02: Посмотреть дашборд" as UC2
+    usecase "UC-03: Экспортировать отчёт" as UC3
+    usecase "UC-04: Фильтр Zero-code Guard" as UC4
+    usecase "UC-05: Анализ локального репозитория" as UC5
+    usecase "UC-06: Загрузить метаданные из Cloud API" as UC6
+    usecase "UC-07: Рассчитать Bus Factor и Code Churn" as UC7
+    usecase "UC-08: Выявить узкие места и гигиену коммитов" as UC8
+    usecase "UC-09: Применить фильтры дат и авторов" as UC9
+}
+
+User --> UC1
+User --> UC2
+User --> UC3
+User --> UC5
+User --> UC6
+User --> UC7
+User --> UC8
+User --> UC9
+
+UC4 --> LocalGit
+UC6 --> CloudAPI
+
+UC5 ..> UC4 : <<include>>
+UC6 ..> UC4 : <<include>>
+UC9 ..> UC2 : <<extend>>
+
+@enduml
