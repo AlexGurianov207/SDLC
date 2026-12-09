@@ -104,7 +104,7 @@
 3. **SRS GitSpectre v0.1** — [`srs/srs-template.md`](../srs/srs-template.md) *(Нормативный)*.
 4. **Глоссарий проекта** — [`srs/glossary.md`](../srs/glossary.md) *(Справочный)*.
 5. **Дополнительные спецификации** — [`srs/supplementary-specs.md`](../srs/supplementary-specs.md) *(Нормативный)*.
-6. **Спецификация прецедентов (Use Case Flow of Events)** — [`sdd/uml/use-case-specs.md`](uml/use-case-specs.md) *(Нормативный)*.
+6. **Диаграммы поведения UML (PlantUML / Visio)** — [`sdd/uml/use_case.puml`](uml/use_case.puml) *(Нормативный)*.
 7. **libgit2 API Specification** — `https://libgit2.org/docs/` *(Справочный)*.
 8. **Qt 6 Framework Documentation** — `https://doc.qt.io/qt-6/` *(Справочный)*.
 
@@ -366,7 +366,7 @@ public:
 - Отдельный глоссарий проекта (таблица): [`srs/glossary.md`](../srs/glossary.md)
 - Дополнительные спецификации проекта: [`srs/supplementary-specs.md`](../srs/supplementary-specs.md)
 - Исходные тексты UML-диаграмм (PlantUML): [`use_case.puml`](uml/use_case.puml), [`activity.puml`](uml/activity.puml), [`state_machine.puml`](uml/state_machine.puml), [`sequence.puml`](uml/sequence.puml)
-- Графические рендеры UML-диаграмм: [`uml_use_case.png`](uml/use_case.png), [`uml_activity.png`](uml/activity.png), [`uml_state_machine.png`](uml/state_machine.png), [`uml_sequence.png`](uml/sequence.png)
+- Графические рендеры UML-диаграмм: [`use_case.png`](uml/use_case.png), [`activity.png`](uml/activity.png), [`state_machine.png`](uml/state_machine.png), [`sequence.png`](uml/sequence.png)
 - Диаграмма трассируемости требований SysML v2: [`srs/images/sysmlv2_requirements.png`](../srs/images/sysmlv2_requirements.png)
 - Прототип интерфейса пользователя (мокап): [`srs/images/gui_mockup_main.png`](../srs/images/gui_mockup_main.png)
 - Диаграмма декомпозиции интерфейса SysML v2: [`srs/images/sysmlv2_gui_architecture.png`](../srs/images/sysmlv2_gui_architecture.png)
