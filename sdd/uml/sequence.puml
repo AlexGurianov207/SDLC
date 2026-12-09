@@ -1,0 +1,47 @@
+@startuml
+title Диаграмма последовательности (Sequence Diagram) — GitSpectre
+
+actor "Пользователь" as User
+participant "MainWindow" as UI
+participant "AnalysisWorker" as Worker
+participant "IngestionService" as Ingest
+participant "AnalyticsEngine" as Engine
+participant "ReportExporter" as Exporter
+
+activate User
+activate UI
+
+User -> UI : нажать «Analyze»
+UI -> Worker : startAnalysis(sourceConfig)
+activate Worker
+
+alt Локальный .git репозиторий
+    Worker -> Ingest : git log --numstat(ZeroCodeGuard)
+    activate Ingest
+else Cloud REST API
+    Worker -> Ingest : HTTPS GET /commits + PAT (ZeroCodeGuard)
+end
+
+Ingest --> Worker : commits(Vector<CommitMetadata>)
+deactivate Ingest
+
+Worker -> Engine : analyze(commits)
+activate Engine
+Engine --> Worker : metrics(RepositoryMetrics)
+deactivate Engine
+
+Worker --> UI : analysisFinished(metrics) «signal»
+deactivate Worker
+
+UI --> User : показать дашборд и теплокарту
+
+User -> UI : подтвердить экспорт отчета
+UI -> Exporter : exportReport(metrics, filePath)
+activate Exporter
+Exporter --> UI : файл метрик сохранен
+deactivate Exporter
+UI --> User : отчет сохранён
+
+deactivate UI
+deactivate User
+@enduml

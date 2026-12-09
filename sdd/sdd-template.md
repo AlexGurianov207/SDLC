@@ -2,13 +2,13 @@
 
 Для системы «GitSpectre» (Система инженерного анализа метаданных Git-репозиториев)
 
-Версия 0.3
+Версия 0.4
 
 Подготовил Гурьянов А.С.
 
 БГУИР
 
-04.11.2026
+08.12.2026
 
 ## Оглавление
 
@@ -51,6 +51,7 @@
 | Гурьянов А.С. | 29.10.2026 | Начальная редакция SDD по стандарту IEEE 1016-2009. Первоначальный скоуп F-01..F-09, оценка 304 ч. | 0.1 |
 | Гурьянов А.С. | 02.11.2026 | Корректировка плана: откладывание F-09 в бэклог, декомпозиция на 3 спринта по 2 недели. | 0.2 |
 | Гурьянов А.С. | 04.11.2026 | Согласованный план: добавление фичи F-10 (GitLab API), подключение Junior-разработчика, фиксация дедлайна 6 недель. | 0.3 |
+| Гурьянов А.С. | 29.11.2026 | Моделирование динамического поведения на языке UML: добавлены диаграммы Use Case, Activity, State Machine и Sequence (PlantUML), ссылки на глоссарий и дополнительные спецификации. | 0.4 |
 
 ---
 
@@ -100,9 +101,12 @@
 
 1. **IEEE 1016-2009** — Standard for Information Technology — Systems Design — Software Design Descriptions *(Нормативный)*.
 2. **ISO/IEC/IEEE 29148:2018** — Systems and software engineering — Requirements engineering *(Нормативный)*.
-3. **SRS GitSpectre v0.1** — `srs/srs-template.md` в репозитории проекта *(Нормативный)*.
-4. **libgit2 API Specification** — `https://libgit2.org/docs/` *(Справочный)*.
-5. **Qt 6 Framework Documentation** — `https://doc.qt.io/qt-6/` *(Справочный)*.
+3. **SRS GitSpectre v0.1** — [`srs/srs-template.md`](../srs/srs-template.md) *(Нормативный)*.
+4. **Глоссарий проекта** — [`srs/glossary.md`](../srs/glossary.md) *(Справочный)*.
+5. **Дополнительные спецификации** — [`srs/supplementary-specs.md`](../srs/supplementary-specs.md) *(Нормативный)*.
+6. **Спецификация прецедентов (Use Case Flow of Events)** — [`sdd/uml/use-case-specs.md`](uml/use-case-specs.md) *(Нормативный)*.
+7. **libgit2 API Specification** — `https://libgit2.org/docs/` *(Справочный)*.
+8. **Qt 6 Framework Documentation** — `https://doc.qt.io/qt-6/` *(Справочный)*.
 
 ### 1.5 Обзор документа {#15-document-overview}
 
@@ -145,6 +149,11 @@
                      │ Standalone HTML / JSON / PDF Doc │
                      └──────────────────────────────────┘
 ```
+
+Границы системы, действующие лица (Пользователь, Локальный Git, Cloud REST API) и варианты использования (`UC-01`..`UC-09`) с отношениями включения (`<<include>>`) и расширения (`<<extend>>`) формализованы в UML-модели [`sdd/uml/use_case.puml`](uml/use_case.puml).
+
+![UML Use Case Diagram](uml/use_case.png)
+*Рисунок 2.0 – Диаграмма вариантов использования (Use Case Diagram) системы GitSpectre*
 
 #### 2.2.2 Композиция (Composition Viewpoint)
 Система декомпозирована на 4 слабосвязанных слоя (Tiers):
@@ -225,26 +234,18 @@ public:
 };
 ```
 
-#### 2.2.9 Взаимодействие (Interaction Viewpoint)
-Диаграмма последовательности запуска анализа и обновления GUI:
+#### 2.2.9 Взаимодействие и потоки активностей (Interaction & Activity Viewpoint)
+Динамическое взаимодействие объектов и потоки операций во времени смоделированы в стиле диаграмм Visio/UML (`sdd/uml/sequence.puml` и `sdd/uml/activity.puml`):
 
-```
-User (TeamLead)      MainWindow         WorkerThread      IngestionService    AnalyticsEngine
-      │                   │                   │                  │                   │
-      │── Клик "Analyze" ─>│                   │                  │                   │
-      │                   │── progress(0%) ──>│                  │                   │
-      │                   │── runTask() ─────>│                  │                   │
-      │                   │                   │── fetchCommits()─>│                  │
-      │                   │                   │<─ commitsList ───│                  │
-      │                   │                   │                                      │
-      │                   │                   │── computeMetrics(commitsList) ──────>│
-      │                   │                   │<─ RepositoryMetrics ─────────────────│
-      │                   │<─ resultReady() ──│                                      │
-      │                   │   (QueuedConn)    │                                      │
-      │<─ Обновление ─────│                   │                                      │
-      │   виджетов и      │                   │                                      │
-      │   теплокарты      │                   │                                      │
-```
+- **Диаграмма последовательности (Sequence Diagram):** иллюстрирует жизненный цикл асинхронного анализа: Пользователь нажимает `«Analyze»`, `MainWindow` передаёт задачу `AnalysisWorker` (`startAnalysis(sourceConfig)`), после чего `IngestionService` в альтернативном блоке `alt` выполняет либо локальный сбор `git log --numstat(ZeroCodeGuard)`, либо запрос `HTTPS GET /commits + PAT (ZeroCodeGuard)`. Далее `AnalyticsEngine` рассчитывает метрики (`analyze(commits)`), `AnalysisWorker` отправляет асинхронный сигнал `analysisFinished(metrics) «signal»` в `MainWindow`, пользователь подтверждает экспорт, а `ReportExporter` сохраняет файл отчёта.
+
+![UML Sequence Diagram](uml/sequence.png)
+*Рисунок 2.1 – Диаграмма последовательности асинхронного анализа и экспорта отчёта (исходник: [uml/sequence.puml](uml/sequence.puml))*
+
+- **Диаграмма активности (Activity Diagram):** отражает пошаговую логику работы приложения от открытия главного окна и выбора источника (ветвление `Выбран локальный каталог .git?`), проверки валидности каталога `.git` / ответа Cloud API с обработкой ошибок пути и сети, фильтрации `ZeroCodeGuard` и расчёта метрик до отображения дашборда и экспорта автономного отчёта.
+
+![UML Activity Diagram](uml/activity.png)
+*Рисунок 2.2 – Диаграмма активности сценария аудита репозитория (исходник: [uml/activity.puml](uml/activity.puml))*
 
 #### 2.2.10 Алгоритм (Algorithm Viewpoint)
 
@@ -267,32 +268,10 @@ User (TeamLead)      MainWindow         WorkerThread      IngestionService    An
    $$\text{CrunchRate} = \frac{\sum_{d \in \{\text{Sat, Sun}\}} \sum_h M[d][h] + \sum_{d \in \text{Mon..Fri}} \sum_{h \in [22..23] \cup [0..6]} M[d][h]}{|C|} \times 100\%$$
 
 #### 2.2.11 Динамика состояний (State Dynamics Viewpoint)
-Главный конечный автомат приложения (`SystemState`):
-```
-  ┌──────────┐        Выбор папки/URL         ┌──────────────┐
-  │   IDLE   │ ─────────────────────────────> │  CONFIGURED  │
-  └──────────┘                                └──────┬───────┘
-       ▲                                             │ Клик "Analyze"
-       │ Сброс                                       ▼
-       │                              ┌──────────────────────────────┐
-       │                              │ INGESTING (Фоновый парсинг)  │
-       │                              └──────────────┬───────────────┘
-       │                                             │ Поток коммитов получен
-       │ Ошибка / Лимит API                          ▼
-  ┌────┴─────┐   Ошибка сети          ┌──────────────────────────────┐
-  │  ERROR   │ <───────────────────── │ ANALYZING (Расчёт метрик)    │
-  └──────────┘                        └──────────────┬───────────────┘
-                                                     │ Расчёт завершён
-                                                     ▼
-                                      ┌──────────────────────────────┐
-                                      │ READY (Отображение графиков) │
-                                      └──────────────┬───────────────┘
-                                                     │ Клик "Export"
-                                                     ▼
-                                      ┌──────────────────────────────┐
-                                      │ EXPORTING (Генерация отчёта) │
-                                      └──────────────────────────────┘
-```
+Жизненный цикл сессии анализа представлен в виде конечного автомата UML (`sdd/uml/state_machine.puml`), описывающего переходы между состояниями `Idle`, `ValidatingSource`, `FetchingCloudAPI`, `ParsingLocalGit`, `CalculatingMetrics`, `Displaying`, `Exporting`, `Saved` и `Error`:
+
+![UML State Machine Diagram](uml/state_machine.png)
+*Рисунок 2.3 – Диаграмма состояний жизненного цикла сессии GitSpectre (исходник: [uml/state_machine.puml](uml/state_machine.puml))*
 
 #### 2.2.12 Параллелизм (Concurrency Viewpoint)
 Для выполнения нефункционального требования **REQ-PERF-003** (отклик UI < 100 мс) взаимодействие потоков организовано по модели **Active Object / Worker Thread**:
@@ -378,11 +357,16 @@ User (TeamLead)      MainWindow         WorkerThread      IngestionService    An
 1. **[ADR-0001: Выбор языка C++20 и библиотеки Qt 6](../adr/adr-template.md#adr-0001):** отказ от Electron в пользу высокой производительности, экономии ОЗУ (<250 МБ) и автономной работы.
 2. **[ADR-0002: Архитектурный инвариант Zero-Code Inspection](../adr/adr-template.md#adr-0002):** сбор исключительно служебных заголовков Git без считывания кодовой базы.
 3. **[ADR-0003: Асинхронная многопоточная модель на базе QThread Worker](../adr/adr-template.md#adr-0003):** вынос операций ввода-вывода в фоновый поток для гарантии отклика UI < 100 мс.
+4. **[ADR-0004: Механизмы построения и связи компонентов (Signals/Slots, Strategy, Guard)](../adr/adr-template.md#adr-0004):** обоснование межмодульного взаимодействия в UML-диаграммах последовательности, активности и состояний.
 
 ---
 
 ## 5. Приложения {#5-appendixes}
 
+- Отдельный глоссарий проекта (таблица): [`srs/glossary.md`](../srs/glossary.md)
+- Дополнительные спецификации проекта: [`srs/supplementary-specs.md`](../srs/supplementary-specs.md)
+- Исходные тексты UML-диаграмм (PlantUML): [`use_case.puml`](uml/use_case.puml), [`activity.puml`](uml/activity.puml), [`state_machine.puml`](uml/state_machine.puml), [`sequence.puml`](uml/sequence.puml)
+- Графические рендеры UML-диаграмм: [`uml_use_case.png`](uml/use_case.png), [`uml_activity.png`](uml/activity.png), [`uml_state_machine.png`](uml/state_machine.png), [`uml_sequence.png`](uml/sequence.png)
 - Диаграмма трассируемости требований SysML v2: [`srs/images/sysmlv2_requirements.png`](../srs/images/sysmlv2_requirements.png)
 - Прототип интерфейса пользователя (мокап): [`srs/images/gui_mockup_main.png`](../srs/images/gui_mockup_main.png)
 - Диаграмма декомпозиции интерфейса SysML v2: [`srs/images/sysmlv2_gui_architecture.png`](../srs/images/sysmlv2_gui_architecture.png)

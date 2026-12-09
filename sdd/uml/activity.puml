@@ -1,0 +1,30 @@
+@startuml
+title Диаграмма активности (Activity Diagram) — Сценарий аудита в GitSpectre
+
+start
+:Пользователь открывает GitSpectre;
+:Пользователь выбирает источник для анализа;
+
+if (Выбран локальный каталог .git?) then (да)
+  :Проверить каталог .git и выполнить git log --numstat;
+  if (Каталог .git валиден?) then (нет)
+    :Показать ошибку пути;
+    stop
+  else (да)
+  endif
+else (нет)
+  :Запросить метаданные через GitHub / GitLab API;
+  if (API ответил успешно?) then (нет)
+    :Показать ошибку сети;
+    stop
+  else (да)
+  endif
+endif
+
+:Zero-Code Guard: отбросить код,\nоставить только метаданные;
+:Рассчитать метрики: Crunch 7 x 24,\nBus Factor, Bottlenecks;
+:Отобразить KPI-карточки,\nтеплокарту и алерты в GUI;
+:Экспортировать автономный отчет;
+
+stop
+@enduml
