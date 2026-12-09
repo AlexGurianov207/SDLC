@@ -1,0 +1,63 @@
+@startuml
+title Диаграмма состояний (State Machine Diagram) — Жизненный цикл сессии анализа GitSpectre
+
+[*] --> Idle : Запуск приложения\n(инициализация GUI)
+
+state "Idle\n(Ожидание)" as Idle {
+  Idle : Поля ввода пусты\nДашборд не содержит данных
+}
+
+state "Configured\n(Источник задан)" as Configured {
+  Configured : Проверен путь к .git\nили формат Cloud URL
+}
+
+state "Ingesting\n(Сбор метаданных)" as Ingesting {
+  Ingesting : entry / запустить WorkerThread\nи показать прогресс-бар
+  Ingesting : do / извлечение заголовков\nи numstat через ZeroCodeGuard
+  Ingesting : exit / очистить временные буферы
+}
+
+state "Analyzing\n(Расчёт метрик)" as Analyzing {
+  Analyzing : entry / получить CommitMetadata[]
+  Analyzing : do / расчёт Bus Factor,\nCrunch 7x24 и Stale Branches
+}
+
+state "Ready\n(Дашборд готов)" as Ready {
+  [*] --> ViewingDashboard
+  state "Просмотр дашборда" as ViewingDashboard
+  state "Фильтрация данных" as Filtering
+  ViewingDashboard --> Filtering : filterChanged()
+  Filtering --> ViewingDashboard : redrawCompleted() [< 100ms]
+}
+
+state "Exporting\n(Экспорт отчёта)" as Exporting {
+  Exporting : do / сериализация метрик\nв HTML или JSON
+}
+
+state "Error\n(Состояние ошибки)" as Error {
+  Error : Отображение причины\nсбоя в статус-баре
+}
+
+Idle --> Configured : selectSource() [валидный путь/URL]
+Configured --> Configured : changeSource()
+Configured --> Ingesting : clickAnalyze()
+
+Ingesting --> Analyzing : ingestionCompleted() [commits > 0]
+Ingesting --> Error : ingestionFailed() / showErrorDialog()
+Ingesting --> Configured : cancelAnalysis() / stopWorker()
+
+Analyzing --> Ready : metricsReady() / updateUI()
+Analyzing --> Error : analysisError() / logError()
+
+Ready --> Exporting : clickExport(format)
+Exporting --> Ready : exportCompleted() / showNotification()
+Exporting --> Error : ioWriteError()
+
+Ready --> Configured : changeSource()
+Ready --> Ingesting : clickAnalyze() [повторный прогон]
+Error --> Configured : acknowledgeError()
+
+Ready --> [*] : closeApp() / secureZeroMemory(PAT)
+Idle --> [*] : closeApp()
+
+@enduml
