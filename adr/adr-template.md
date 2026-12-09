@@ -214,6 +214,6 @@ consulted: Команда разработки, специалисты по ин
 ## Дополнительная информация
 
 Связанные артефакты:
-- Модель вариантов использования: `sdd/uml/use_case.puml`, `sdd/uml/use-case-specs.md`;
+- Модель вариантов использования: `sdd/uml/use_case.puml`, `sdd/uml/use_case.png`;
 - Модель состояний и активности: `sdd/uml/state_machine.puml`, `sdd/uml/activity.puml`;
 - Модель последовательности: `sdd/uml/sequence.puml`.
