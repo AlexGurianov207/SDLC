@@ -2,13 +2,13 @@
 
 Для системы «GitSpectre» (Система инженерного анализа метаданных Git-репозиториев)
 
-Версия 0.4
+Версия 0.5
 
 Подготовил Гурьянов А.С.
 
 БГУИР
 
-08.12.2026
+11.12.2026
 
 ## Оглавление
 
@@ -52,6 +52,7 @@
 | Гурьянов А.С. | 02.11.2026 | Корректировка плана: откладывание F-09 в бэклог, декомпозиция на 3 спринта по 2 недели. | 0.2 |
 | Гурьянов А.С. | 04.11.2026 | Согласованный план: добавление фичи F-10 (GitLab API), подключение Junior-разработчика, фиксация дедлайна 6 недель. | 0.3 |
 | Гурьянов А.С. | 29.11.2026 | Моделирование динамического поведения на языке UML: добавлены диаграммы Use Case, Activity, State Machine и Sequence (PlantUML), ссылки на глоссарий и дополнительные спецификации. | 0.4 |
+| Гурьянов А.С. | 11.12.2026 | ЛР №6: моделирование статической структуры системы на языке UML (диаграммы Class, Component и Deployment в формате Visio и PlantUML/PNG), синхронизация SDD и ADR-0005. | 0.5 |
 
 ---
 
@@ -156,24 +157,34 @@
 *Рисунок 2.0 – Диаграмма вариантов использования (Use Case Diagram) системы GitSpectre*
 
 #### 2.2.2 Композиция (Composition Viewpoint)
-Система декомпозирована на 4 слабосвязанных слоя (Tiers):
-1. **Слой адаптеров источников (`Ingestion Tier`):** `LocalGitReader`, `GitHubClient`, `GitLabClient`, фильтр `ZeroCodeGuard`;
-2. **Слой бизнес-логики (`Analytics Tier`):** `BusFactorCalculator`, `CrunchDetector`, `BottleneckScanner`, `CommitHygieneValidator`;
-3. **Слой представления (`Presentation Tier`):** `GitSpectreMainWindow`, `KPISummaryWidget`, `HeatmapWidget`, `StaleBranchesList`;
-4. **Слой отчётности (`Reporting Tier`):** `HtmlReportGenerator`, `JsonReportSerializer`.
+Система декомпозирована на две главные подсистемы (`<<subsystem>>`) — **`PresentationTier`** (слой представления и управления сессией) и **`AnalyticsIngestionCore`** (ядро сбора метаданных, аналитики и отчётности), охватывающие 4 слабосвязанных слоя (Tiers):
+1. **Слой представления (`PresentationTier`):** компоненты `:MainWindow` (интерфейс экрана `Desktop GUI`), `:Dashboard & Heatmap` (отображение сводных метрик и теплокарты 7×24) и `:AnalysisWorker` (асинхронная координация фонового анализа);
+2. **Слой адаптеров источников (`Ingestion Tier`):** `:LocalGitReader` (локальный каталог `.git`) и `:CloudApiClient` (облачный REST API GitHub/GitLab), взаимодействующие со встроенным фильтром `:ZeroCodeGuard`;
+3. **Слой бизнес-логики (`Analytics Tier`):** `:AnalyticsEngine` (расчёт Bus Factor, матрицы переработок 7×24, выявление заброшенных веток и узких мест);
+4. **Слой отчётности (`Reporting Tier`):** `:ReportExporter` (формирование автономных отчётов HTML и JSON).
+
+Межподсистемное и внутреннее взаимодействие компонентов строго изолировано через порты и разъёмные интерфейсы («шарик-гнездо»): `IIngestionService`, `IAnalyticsEngine`, `IReportExporter` и внутренние интерфейсы к `:ZeroCodeGuard` / `:Dashboard & Heatmap`:
+
+![UML Component Diagram](uml/component_diagram.png)
+*Рисунок 2.1 – Диаграмма компонентов и интерфейсов системы GitSpectre (исходник: [uml/component_diagram.puml](uml/component_diagram.puml))*
 
 #### 2.2.3 Логическое представление (Logical Viewpoint)
-Статическая структура типов и предметных моделей:
-- `CommitMetadata`: хэш (`QString`), email автора, имя автора, таймстемп (`qint64`), комментарий, количество затронутых файлов, дельты строк (`insertions`, `deletions`), признак мерж-коммита;
-- `ContributorProfile`: агрегированная статистика по конкретному разработчику (общее число коммитов, суммарный Churn, ночная активность);
-- `RepositoryMetrics`: агрегированная матрица активности 7×24, вычисленный индекс Bus Factor, список активных алертов `RiskAlert`;
-- `RiskAlert`: структура с полями `Severity` (CRITICAL, WARNING, INFO), `Category`, `Title`, `Description`, `RecommendedAction`.
+Статическая логическая структура классов, интерфейсов и DTO-структур системы:
+- **Контроль и представление:** `MainWindow` (агрегирует `AnalysisWorker` и `RepositoryMetrics`, использует `IReportExporter`), `AnalysisWorker` (использует `IIngestionService`, `IAnalyticsEngine` и `RepositoryMetrics`);
+- **Абстрактные интерфейсы (`<<interface>>`):** `IIngestionService`, `IAnalyticsEngine`, `IReportExporter`;
+- **Классы реализации:** `LocalGitReader` и `CloudApiClient` (реализуют `IIngestionService`, используют `ZeroCodeGuard`), `ZeroCodeGuard` (формирует очищенные объекты `CommitMetadata` по связи `<<creates>>`), `AnalyticsEngine` (реализует `IAnalyticsEngine`, использует `CommitMetadata`), `ReportExporter` (реализует `IReportExporter`, использует `RepositoryMetrics`);
+- **Структуры данных (`<<struct>>`):**
+  - `CommitMetadata`: `hash`, `author`, `email`, `timestamp`, `message`, `insertions`, `deletions`, методы `isMerge()` и `totalChurn()`;
+  - `RepositoryMetrics`: `totalCommits`, `activeContributors`, `busFactor`, `crunchRate`, матрица активности `heatmap : int[7][24]`, список неактивных веток `staleBranches : List<BranchInfo>` и список предупреждений `alerts : List<RiskAlert>`.
+
+![UML Class Diagram](uml/class_diagram.png)
+*Рисунок 2.2 – Диаграмма классов системы GitSpectre (исходник: [uml/class_diagram.puml](uml/class_diagram.puml))*
 
 #### 2.2.4 Физическое представление (Physical Viewpoint)
-Приложение выполняется локально на машине пользователя.
-- **Целевая платформа:** x86_64 / ARM64, ОС Windows 10/11 или Linux (Ubuntu 22.04+ LTS).
-- **Исполняемый артефакт:** бинарный файл `GitSpectre.exe` (Windows) либо ELF-бинарник `GitSpectre` (Linux).
-- **Связывание:** динамическая компоновка с библиотеками Qt 6 (QtCore, QtGui, QtWidgets, QtNetwork, QtCharts) и статической/динамической `libgit2`.
+Приложение разворачивается локально на рабочей станции пользователя в виде переносимого пакета без промежуточного сервера приложений:
+- **Целевая платформа:** ОС Windows 10/11 или Linux (x86_64).
+- **Пакет развёртывания:** `gitspectre_portable`, содержащий каталог конфигурации `config` (`rules.conf`, сессионный буфер `session_cache.mem` в ОЗУ) и каталог бинарных файлов `bin & libs` (`gitspectre.bin`, `ingestion.lib`, `analytics.lib`, `report-builder.lib`).
+- **Выходные файлы и источники:** отчёты сохраняются в каталог `exports` (`audit_report.html`, `audit_report.json`); чтение метаданных осуществляется через локальный процесс `git (CLI Read-Only)` к `.git/` либо по HTTPS / TLS 1.3 к REST API v3 / v4 (GitHub / GitLab).
 
 #### 2.2.5 Структура (Structure Viewpoint)
 Внутренняя компоновка подсистемы сбора данных:
@@ -212,25 +223,27 @@
 4. На жесткий диск пользователя никакие промежуточные базы данных не записываются (Zero Disk Footprint).
 
 #### 2.2.8 Интерфейс (Interface Viewpoint)
-Подсистемы взаимодействуют через абстрактные C++ интерфейсы:
+Подсистемы взаимодействуют через три абстрактных программных контракта:
 ```cpp
 class IIngestionService {
 public:
     virtual ~IIngestionService() = default;
-    virtual QList<CommitMetadata> fetchLocal(const QString& repoPath) = 0;
-    virtual QList<CommitMetadata> fetchRemote(const QUrl& repoUrl, const QString& patToken) = 0;
+    virtual List<CommitMetadata> fetchCommits(const SourceConfig& config) = 0;
+    virtual List<BranchInfo> fetchBranches(const SourceConfig& config) = 0;
 };
 
 class IAnalyticsEngine {
 public:
     virtual ~IAnalyticsEngine() = default;
-    virtual RepositoryMetrics analyze(const QList<CommitMetadata>& commits) = 0;
+    virtual RepositoryMetrics analyze(const List<CommitMetadata>& commits,
+                                      const List<BranchInfo>& branches) = 0;
 };
 
 class IReportExporter {
 public:
     virtual ~IReportExporter() = default;
-    virtual bool exportReport(const RepositoryMetrics& metrics, const QString& outputPath) = 0;
+    virtual bool exportHtml(const RepositoryMetrics& metrics, const String& path) = 0;
+    virtual bool exportJson(const RepositoryMetrics& metrics, const String& path) = 0;
 };
 ```
 
@@ -240,12 +253,12 @@ public:
 - **Диаграмма последовательности (Sequence Diagram):** иллюстрирует жизненный цикл асинхронного анализа: Пользователь нажимает `«Analyze»`, `MainWindow` передаёт задачу `AnalysisWorker` (`startAnalysis(sourceConfig)`), после чего `IngestionService` в альтернативном блоке `alt` выполняет либо локальный сбор `git log --numstat(ZeroCodeGuard)`, либо запрос `HTTPS GET /commits + PAT (ZeroCodeGuard)`. Далее `AnalyticsEngine` рассчитывает метрики (`analyze(commits)`), `AnalysisWorker` отправляет асинхронный сигнал `analysisFinished(metrics) «signal»` в `MainWindow`, пользователь подтверждает экспорт, а `ReportExporter` сохраняет файл отчёта.
 
 ![UML Sequence Diagram](uml/sequence.png)
-*Рисунок 2.1 – Диаграмма последовательности асинхронного анализа и экспорта отчёта (исходник: [uml/sequence.puml](uml/sequence.puml))*
+*Рисунок 2.3 – Диаграмма последовательности асинхронного анализа и экспорта отчёта (исходник: [uml/sequence.puml](uml/sequence.puml))*
 
 - **Диаграмма активности (Activity Diagram):** отражает пошаговую логику работы приложения от открытия главного окна и выбора источника (ветвление `Выбран локальный каталог .git?`), проверки валидности каталога `.git` / ответа Cloud API с обработкой ошибок пути и сети, фильтрации `ZeroCodeGuard` и расчёта метрик до отображения дашборда и экспорта автономного отчёта.
 
 ![UML Activity Diagram](uml/activity.png)
-*Рисунок 2.2 – Диаграмма активности сценария аудита репозитория (исходник: [uml/activity.puml](uml/activity.puml))*
+*Рисунок 2.4 – Диаграмма активности сценария аудита репозитория (исходник: [uml/activity.puml](uml/activity.puml))*
 
 #### 2.2.10 Алгоритм (Algorithm Viewpoint)
 
@@ -271,7 +284,7 @@ public:
 Жизненный цикл сессии анализа представлен в виде конечного автомата UML (`sdd/uml/state_machine.puml`), описывающего переходы между состояниями `Idle`, `ValidatingSource`, `FetchingCloudAPI`, `ParsingLocalGit`, `CalculatingMetrics`, `Displaying`, `Exporting`, `Saved` и `Error`:
 
 ![UML State Machine Diagram](uml/state_machine.png)
-*Рисунок 2.3 – Диаграмма состояний жизненного цикла сессии GitSpectre (исходник: [uml/state_machine.puml](uml/state_machine.puml))*
+*Рисунок 2.5 – Диаграмма состояний жизненного цикла сессии GitSpectre (исходник: [uml/state_machine.puml](uml/state_machine.puml))*
 
 #### 2.2.12 Параллелизм (Concurrency Viewpoint)
 Для выполнения нефункционального требования **REQ-PERF-003** (отклик UI < 100 мс) взаимодействие потоков организовано по модели **Active Object / Worker Thread**:
@@ -281,15 +294,17 @@ public:
 
 #### 2.2.13 Паттерны (Patterns Viewpoint)
 - **Model-View-ViewModel (MVVM):** разделение агрегированных структур данных метрик и их визуального отображения в графических виджетах Qt;
-- **Strategy Pattern:** абстрагирование механизма получения метаданных (переключение между локальным чтением `libgit2`, GitHub REST API и GitLab REST API под единым контрактом `IIngestionService`);
+- **Strategy Pattern:** абстрагирование механизма получения метаданных (переключение между локальным чтением `LocalGitReader` и облачным клиентом `CloudApiClient` для GitHub/GitLab REST API под единым контрактом `IIngestionService`);
 - **Observer Pattern:** реактивное обновление интерфейсных компонентов при поступлении сигналов о завершении расчётов;
-- **Guard Pattern (`ZeroCodeConstraintGuard`):** контроль доступа к объектам репозитория, отсекающий доступ к содержимому файлов на уровне типов данных.
+- **Guard Pattern (`ZeroCodeGuard`):** контроль доступа к объектам репозитория, отсекающий доступ к содержимому исходного кода на уровне структур метаданных.
 
 #### 2.2.14 Развёртывание (Deployment Viewpoint)
-- Сборка осуществляется кроссплатформенной системой **CMake 3.20+**.
-- **Windows:** сборка компилятором MSVC 2022 / MinGW 11, формирование переносимого пакета (Portable ZIP) с необходимыми DLL Qt 6 и `libgit2`.
-- **Linux:** сборка компилятором GCC 11+ / Clang 14+, пакетирование в единый автономный образ `AppImage` без необходимости установки сторонних системных зависимостей.
-- Интеграция с конвейером сборки (CI/CD GitHub Actions): автоматический прогон тестов при каждом Pull Request.
+- **Узел рабочей станции (`<<device>> Рабочая станция пользователя (Windows 10/11 / Linux x86_64)`):** включает среду выполнения `<<executionEnvironment>> Операционная система и десктопная среда выполнения`, где размещён переносимый пакет `<<artifact>> gitspectre_portable` с каталогами `<<folder>> config` (`<<deploymentSpec>> rules.conf`, `<<file>> session_cache.mem`) и `<<folder>> bin & libs` (`<<executable>> gitspectre.bin`, `<<library>> ingestion.lib`, `<<library>> analytics.lib`, `<<library>> report-builder.lib`), а также каталог `<<folder>> exports` (`audit_report.html`, `audit_report.json`).
+- **Внешние узлы и каналы связи:** `<<executionEnvironment>> Локальная среда Git (FS / CLI)` с артефактами `git (CLI Read-Only)` и `.git/ (HEAD, refs, objects)` подключена по `Local Process IPC (Metadata Only, Read-Only)`; `<<device>> Облачный сервер (GitHub / GitLab Cloud)` со шлюзом `HTTPS API Gateway` и артефактом `REST API v3 / v4 (JSON Commit Metadata)` — по каналу `HTTPS / TLS 1.3 (PAT Token Auth)`.
+- **Манифестация компонентов (`<<manifest>>`):** исполняемый файл `gitspectre.bin` манифестирует компонент `PresentationTier`; библиотеки `ingestion.lib` и `analytics.lib` — компонент `AnalyticsIngestionCore`; библиотека `report-builder.lib` — компонент `ReportExporter` (связанные между собой разъёмными интерфейсами `IIngestionService / IAnalyticsEngine` и `IReportExporter`).
+
+![UML Deployment Diagram](uml/deployment_diagram.png)
+*Рисунок 2.6 – Диаграмма развёртывания и артефактов системы GitSpectre (исходник: [uml/deployment_diagram.puml](uml/deployment_diagram.puml))*
 
 #### 2.2.15 Ресурсы (Resources Viewpoint)
 - **Оперативная память:** ограничение пикового потребления до 250 МБ (REQ-PERF-002). Для репозитория на 10 000 коммитов средний расход составляет ~85 МБ ОЗУ за счёт хранения только легковесных структур метаданных.
@@ -358,6 +373,7 @@ public:
 2. **[ADR-0002: Архитектурный инвариант Zero-Code Inspection](../adr/adr-template.md#adr-0002):** сбор исключительно служебных заголовков Git без считывания кодовой базы.
 3. **[ADR-0003: Асинхронная многопоточная модель на базе QThread Worker](../adr/adr-template.md#adr-0003):** вынос операций ввода-вывода в фоновый поток для гарантии отклика UI < 100 мс.
 4. **[ADR-0004: Механизмы построения и связи компонентов (Signals/Slots, Strategy, Guard)](../adr/adr-template.md#adr-0004):** обоснование межмодульного взаимодействия в UML-диаграммах последовательности, активности и состояний.
+5. **[ADR-0005: Механизмы построения статической структуры (Разделение подсистем, Интерфейсы и Развёртывание)](../adr/adr-template.md#adr-0005):** обоснование декомпозиции на подсистемы `PresentationTier` и `AnalyticsIngestionCore`, контрактных интерфейсов (`IIngestionService`, `IAnalyticsEngine`, `IReportExporter`) и схемы физического развёртывания в UML-диаграммах классов, компонентов и развёртывания.
 
 ---
 
@@ -365,8 +381,10 @@ public:
 
 - Отдельный глоссарий проекта (таблица): [`srs/glossary.md`](../srs/glossary.md)
 - Дополнительные спецификации проекта: [`srs/supplementary-specs.md`](../srs/supplementary-specs.md)
-- Исходные тексты UML-диаграмм (PlantUML): [`use_case.puml`](uml/use_case.puml), [`activity.puml`](uml/activity.puml), [`state_machine.puml`](uml/state_machine.puml), [`sequence.puml`](uml/sequence.puml)
-- Графические рендеры UML-диаграмм: [`use_case.png`](uml/use_case.png), [`activity.png`](uml/activity.png), [`state_machine.png`](uml/state_machine.png), [`sequence.png`](uml/sequence.png)
+- Исходные тексты UML-диаграмм динамики (PlantUML): [`use_case.puml`](uml/use_case.puml), [`activity.puml`](uml/activity.puml), [`state_machine.puml`](uml/state_machine.puml), [`sequence.puml`](uml/sequence.puml)
+- Графические рендеры UML-диаграмм динамики: [`use_case.png`](uml/use_case.png), [`activity.png`](uml/activity.png), [`state_machine.png`](uml/state_machine.png), [`sequence.png`](uml/sequence.png)
+- Исходные тексты UML-диаграмм статики (PlantUML): [`class_diagram.puml`](uml/class_diagram.puml), [`component_diagram.puml`](uml/component_diagram.puml), [`deployment_diagram.puml`](uml/deployment_diagram.puml)
+- Графические рендеры UML-диаграмм статики: [`class_diagram.png`](uml/class_diagram.png), [`component_diagram.png`](uml/component_diagram.png), [`deployment_diagram.png`](uml/deployment_diagram.png)
 - Диаграмма трассируемости требований SysML v2: [`srs/images/sysmlv2_requirements.png`](../srs/images/sysmlv2_requirements.png)
 - Прототип интерфейса пользователя (мокап): [`srs/images/gui_mockup_main.png`](../srs/images/gui_mockup_main.png)
 - Диаграмма декомпозиции интерфейса SysML v2: [`srs/images/sysmlv2_gui_architecture.png`](../srs/images/sysmlv2_gui_architecture.png)

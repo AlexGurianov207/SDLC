@@ -208,8 +208,7 @@ consulted: Команда разработки, специалисты по ин
 ### Подтверждение
 
 Соблюдение механизмов связи контролируется:
-1. Структурой проекта CMake (модуль `GitSpectreCore` линкуется только с `Qt6::Core`, без `Qt6::Widgets`);
-2. Трассировкой каждого сообщения из `sdd/uml/sequence.puml` к реальным сигналам, слотам и интерфейсам в каталоге `JCRPO/GitSpectre/`.
+1. Трассировкой каждого сообщения из sdd/uml/sequence.puml к интерфейсам и классам в sdd/sdd-template.md.
 
 ## Дополнительная информация
 
@@ -217,3 +216,66 @@ consulted: Команда разработки, специалисты по ин
 - Модель вариантов использования: `sdd/uml/use_case.puml`, `sdd/uml/use_case.png`;
 - Модель состояний и активности: `sdd/uml/state_machine.puml`, `sdd/uml/activity.puml`;
 - Модель последовательности: `sdd/uml/sequence.puml`.
+
+---
+
+# ADR-0005: Механизмы построения статической структуры (Разделение подсистем, Интерфейсы и Развёртывание) {#adr-0005}
+
+* **Статус:** accepted
+* **Дата:** 2026-12-11
+* **Участники:** Гурьянов А.С. (Архитектор)
+
+## Контекст и постановка задачи
+
+При моделировании статической структуры системы «GitSpectre» на языке UML (диаграммы классов, компонентов и развёртывания) потребовалось обосновать механизмы разбиения архитектуры на подсистемы, способы связи между слоем пользовательского интерфейса и ядром обработки данных, а также правила отображения логических компонентов на физические узлы и артефакты развёртывания.
+
+Необходимо решить: *как организовать иерархию классов, межкомпонентные порты и физическую упаковку модулей так, чтобы слой представления оставался слабосвязанным с источниками Git/REST API и форматами отчётов, а инвариант безопасности Zero-Code Inspection гарантировался на архитектурном уровне?*
+
+## Драйверы решения
+
+1. **Изоляция GUI и бизнес-логики:** компоненты аналитики, чтения истории Git и генерации отчётов не должны зависеть от элементов графического интерфейса (`REQ-MAINT-001`, `REQ-REUSE-001`).
+2. **Строгие межкомпонентные контракты:** взаимодействие между подсистемами и внутренними компонентами должно идти через явные порты и интерфейсы «шарик-гнездо» без прямого доступа к внутренней реализации.
+3. **Гарантия Zero-Code Inspection и однозначность развёртывания:** фильтрация через `ZeroCodeGuard` должна стоять на границе приёма данных, а физические артефакты в узле рабочей станции должны чётко манифестировать логические компоненты (`<<manifest>>`).
+
+## Рассмотренные варианты
+
+* **Вариант 1: Двухподсистемная архитектура (`PresentationTier` + `AnalyticsIngestionCore`) с интерфейсными портами и модульной манифестацией в десктоп-приложении**
+* **Вариант 2: Монолитная связка экранов UI напрямую с парсерами Git и генераторами файлов отчётов**
+
+## Итог решения
+
+Выбран **Вариант 1 (Subsystem Separation + Interface Ports + Manifest Deployment)**:
+
+1. **Механизм классов и связей (`sdd/uml/class_diagram.puml`):**
+   - **Агрегация (`o--`):** `MainWindow` агрегирует рабочий контроллер `AnalysisWorker` и структуру агрегированных результатов `RepositoryMetrics`;
+   - **Реализация интерфейсов (`..|>`):** `LocalGitReader` и `CloudApiClient` реализуют общий контракт `IIngestionService` (паттерн *Strategy*), `AnalyticsEngine` реализует `IAnalyticsEngine`, `ReportExporter` реализует `IReportExporter`;
+   - **Зависимости (`<<use>>` и `<<creates>>`):** `MainWindow` зависит от `IReportExporter`; `AnalysisWorker` зависит от `IIngestionService`, `IAnalyticsEngine` и `RepositoryMetrics`; `LocalGitReader` и `CloudApiClient` обязаны передавать сырые данные в `ZeroCodeGuard`, который создаёт (`<<creates>>`) очищенные DTO `CommitMetadata` для последующей передачи в `AnalyticsEngine`.
+2. **Механизм компонентов и портов (`sdd/uml/component_diagram.puml`):**
+   - Система разделена на две подсистемы (`<<subsystem>>`): `PresentationTier` и `AnalyticsIngestionCore`.
+   - Внутри `PresentationTier` компонент `:MainWindow` связан с внешним портом `Desktop GUI`, а с компонентами `:AnalysisWorker` и `:Dashboard & Heatmap` взаимодействует через внутренние порты («шарик-гнездо»).
+   - Между `PresentationTier` и `AnalyticsIngestionCore` определены три граничных разъёмных интерфейса («шарик-гнездо») по контрактам `IIngestionService`, `IAnalyticsEngine` и `IReportExporter`.
+   - Внутри `AnalyticsIngestionCore` адаптеры `:LocalGitReader` и `:CloudApiClient` подключены через порты к внутреннему компоненту `:ZeroCodeGuard`, изолируя логику фильтрации.
+3. **Механизм физического развёртывания (`sdd/uml/deployment_diagram.puml`):**
+   - На узле `<<device>> Рабочая станция пользователя (Windows 10/11 / Linux x86_64)` в среде `<<executionEnvironment>> Операционная система и десктопная среда выполнения` развёрнут переносимый пакет `<<artifact>> gitspectre_portable`, структурированный на каталоги `<<folder>> config` (`<<deploymentSpec>> rules.conf`, `<<file>> session_cache.mem`) и `<<folder>> bin & libs` (`<<executable>> gitspectre.bin`, `<<library>> ingestion.lib`, `<<library>> analytics.lib`, `<<library>> report-builder.lib`), а также каталог результатов `<<folder>> exports` (`audit_report.html`, `audit_report.json`).
+   - Связи `<<manifest>>` идут строго от разворачиваемых исполняемых артефактов и библиотек к компонентам: `gitspectre.bin` → `PresentationTier`, `ingestion.lib` и `analytics.lib` → `AnalyticsIngestionCore`, `report-builder.lib` → `ReportExporter` (с контрактами `IIngestionService / IAnalyticsEngine` и `IReportExporter`).
+   - Каналы связи `Local Process IPC (Metadata Only, Read-Only)` и `HTTPS / TLS 1.3 (PAT Token Auth)` соединяют рабочую станцию с узлами `Локальная среда Git (FS / CLI)` и `Облачный сервер (GitHub / GitLab Cloud)`.
+
+### Последствия
+
+* **Положительные:**
+  * Полная независимость слоя представления (`PresentationTier`) от форматов хранения `.git`, протоколов Cloud API и алгоритмов расчёта метрик;
+  * Возможность лёгкого расширения источников данных (добавление новой реализации `IIngestionService`) без изменения ядра аналитики и интерфейса;
+  * Прозрачная трассировка между логическими классами, компонентными портами и физическими артефактами развёртывания.
+* **Отрицательные / Компромиссы:**
+  * Появление промежуточного слоя интерфейсов (`IIngestionService`, `IAnalyticsEngine`, `IReportExporter`) и DTO-структур (`CommitMetadata`, `RepositoryMetrics`), увеличивающее количество связей при моделировании.
+
+### Подтверждение
+
+Согласованность механизмов статической архитектуры подтверждается полной трассируемостью элементов между диаграммами `class_diagram`, `component_diagram` и `deployment_diagram` в `sdd/uml/диаграммы.vsdx` и требованиями `SRS`/`SDD`.
+
+## Дополнительная информация
+
+Связанные артефакты:
+- Статические UML-модели: `sdd/uml/class_diagram.puml` (`.png`), `sdd/uml/component_diagram.puml` (`.png`), `sdd/uml/deployment_diagram.puml` (`.png`);
+- Редактируемый файл Visio (листы 5–7): `sdd/uml/диаграммы.vsdx`;
+- Динамические UML-модели: `sdd/uml/use_case.puml`, `sdd/uml/activity.puml`, `sdd/uml/state_machine.puml`, `sdd/uml/sequence.puml`.

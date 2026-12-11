@@ -1,0 +1,40 @@
+@startuml
+title UML Component Diagram — Архитектура компонентов и интерфейсов системы «GitSpectre»
+skinparam componentStyle uml2
+skinparam shadowing false
+left to right direction
+
+interface "Desktop GUI" as DesktopGUI
+
+component "PresentationTier" <<subsystem>> {
+  component ":MainWindow" as MainWin
+  component ":AnalysisWorker" as Worker
+  component ":Dashboard & Heatmap" as Dashboard
+
+  MainWin -(0- Worker
+  MainWin -(0- Dashboard
+}
+
+component "AnalyticsIngestionCore" <<subsystem>> {
+  component ":LocalGitReader" as LocalGit
+  component ":CloudApiClient" as CloudApi
+  component ":ZeroCodeGuard" as Guard
+  component ":AnalyticsEngine" as Analytics
+  component ":ReportExporter" as Exporter
+
+  LocalGit -(0- Guard
+  CloudApi -(0- Guard
+}
+
+DesktopGUI - MainWin
+
+Worker -( IIngestionService
+IIngestionService -- LocalGit
+IIngestionService -- CloudApi
+
+Worker -( IAnalyticsEngine
+IAnalyticsEngine -- Analytics
+
+MainWin -( IReportExporter
+IReportExporter -- Exporter
+@enduml

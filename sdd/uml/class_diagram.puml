@@ -1,0 +1,110 @@
+@startuml
+title UML Class Diagram — Логическая модель классов системы «GitSpectre»
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam linetype ortho
+
+interface IIngestionService <<interface>> {
+  + fetchCommits(config : SourceConfig) : List<CommitMetadata>
+  + fetchBranches(config : SourceConfig) : List<BranchInfo>
+}
+
+interface IAnalyticsEngine <<interface>> {
+  + analyze(commits, branches) : RepositoryMetrics
+}
+
+interface IReportExporter <<interface>> {
+  + exportHtml(metrics, path : String) : bool
+  + exportJson(metrics, path : String) : bool
+}
+
+class MainWindow {
+  - currentState : SessionState
+  - currentMetrics : RepositoryMetrics
+  - worker : AnalysisWorker
+  + selectSource(config : SourceConfig) : void
+  + startAnalysis() : void
+  + applyFilters(periodDays : int) : void
+  + showDashboard(metrics : RepositoryMetrics) : void
+  + exportReport(format : String) : void
+}
+
+class AnalysisWorker {
+  - ingestionService : IIngestionService
+  - analyticsEngine : IAnalyticsEngine
+  + runAnalysis(config : SourceConfig) : void
+  + onProgress(percent : int) : void
+  + notifyFinished(metrics : RepositoryMetrics) : void
+}
+
+class LocalGitReader {
+  - repoPath : String
+  + fetchCommits(config) : List<CommitMetadata>
+  + fetchBranches(config) : List<BranchInfo>
+}
+
+class CloudApiClient {
+  - apiUrl : String
+  - patToken : String
+  + fetchCommits(config) : List<CommitMetadata>
+  + fetchPullRequests(url) : List<PullRequest>
+}
+
+class ZeroCodeGuard {
+  + sanitizeCommit(raw : RawCommit) : CommitMetadata
+  + stripDiffPayload(payload : String) : String
+}
+
+class AnalyticsEngine {
+  + analyze(commits, branches) : RepositoryMetrics
+  + calculateBusFactor(commits) : int
+  + detectCrunchMatrix(commits) : int[7][24]
+  + findBottlenecks(commits, branches) : List<RiskAlert>
+}
+
+class ReportExporter {
+  + exportHtml(metrics, path) : boolean
+  + exportJson(metrics, path) : boolean
+}
+
+class RepositoryMetrics <<struct>> {
+  + totalCommits : int
+  + activeContributors : int
+  + busFactor : int
+  + crunchRate : double
+  + heatmap : int[7][24]
+  + staleBranches : List<BranchInfo>
+  + alerts : List<RiskAlert>
+}
+
+class CommitMetadata <<struct>> {
+  + hash : String
+  + author : String
+  + email : String
+  + timestamp : DateTime
+  + message : String
+  + insertions : int
+  + deletions : int
+  + isMerge() : boolean
+  + totalChurn() : int
+}
+
+MainWindow o-- AnalysisWorker
+MainWindow o-- RepositoryMetrics
+MainWindow ..> IReportExporter : <<use>>
+AnalysisWorker ..> RepositoryMetrics : <<use>>
+AnalysisWorker ..> IIngestionService : <<use>>
+AnalysisWorker ..> IAnalyticsEngine : <<use>>
+
+ReportExporter ..|> IReportExporter
+ReportExporter ..> RepositoryMetrics : <<use>>
+
+LocalGitReader ..|> IIngestionService
+CloudApiClient ..|> IIngestionService
+AnalyticsEngine ..|> IAnalyticsEngine
+
+LocalGitReader ..> ZeroCodeGuard : <<use>>
+CloudApiClient ..> ZeroCodeGuard : <<use>>
+ZeroCodeGuard ..> CommitMetadata : <<creates>>
+AnalyticsEngine ..> CommitMetadata : <<use>>
+@enduml

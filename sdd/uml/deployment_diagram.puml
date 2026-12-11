@@ -1,0 +1,52 @@
+@startuml
+title UML Deployment Diagram — Физическая архитектура и артефакты развёртывания «GitSpectre»
+skinparam shadowing false
+
+node "Рабочая станция пользователя (Windows 10/11 / Linux x86_64)" <<device>> as Workstation {
+  node "Операционная система и десктопная среда выполнения" <<executionEnvironment>> as Runtime {
+    artifact "gitspectre_portable (Пакет приложения)" <<artifact>> as Package {
+      folder "config" as ConfigDir {
+        artifact "rules.conf (Пороги рисков)" <<deploymentSpec>> as RulesConf
+        file "session_cache.mem (PAT RAM)" as SessionMem
+      }
+      folder "bin & libs" as BinDir {
+        artifact "gitspectre.bin" <<executable>> as BinExe
+        artifact "ingestion.lib" <<library>> as IngestLib
+        artifact "analytics.lib" <<library>> as AnalyticsLib
+        artifact "report-builder.lib" <<library>> as ReportLib
+      }
+    }
+    folder "exports" as ExportsDir {
+      file "audit_report.html" as HtmlOut
+      file "audit_report.json" as JsonOut
+    }
+    ReportLib ..> JsonOut
+  }
+}
+
+node "Локальная среда Git (FS / CLI)" <<executionEnvironment>> as LocalGitNode {
+  artifact "git (CLI Read-Only)" <<executable>>
+  artifact ".git/ (HEAD, refs, objects)" <<artifact>>
+}
+
+node "Облачный сервер (GitHub / GitLab Cloud)" <<device>> as CloudNode {
+  node "HTTPS API Gateway" <<executionEnvironment>> {
+    artifact "REST API v3 / v4 (JSON Commit Metadata)" <<artifact>>
+  }
+}
+
+Workstation -- LocalGitNode : "Local Process IPC\n(Metadata Only, Read-Only)"
+Workstation -- CloudNode : "HTTPS / TLS 1.3\n(PAT Token Auth)"
+
+component "PresentationTier" as CompUI
+component "AnalyticsIngestionCore" as CompCore
+component "ReportExporter" as CompRep
+
+CompUI -(0- CompCore : "IIngestionService /\nIAnalyticsEngine"
+CompCore -(0- CompRep : "IReportExporter"
+
+BinExe ..> CompUI : <<manifest>>
+IngestLib ..> CompCore : <<manifest>>
+AnalyticsLib ..> CompCore : <<manifest>>
+ReportLib ..> CompRep : <<manifest>>
+@enduml
